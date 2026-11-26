@@ -1,6 +1,6 @@
 import DLayout from '../../../layouts/DLayout'
 import React, { useState, useEffect } from 'react';
-import axios from 'axios';
+import api from '../../../api/client';
 
 const Dpeople = () => {
   const [users, setUsers] = useState([]);
@@ -8,14 +8,10 @@ const Dpeople = () => {
   useEffect(() => {
     const fetchUsers = async () => {
       try {
-        const result = await axios.get(
-          "http://localhost:5000/api/user/getallusers",
-          { withCredentials: true }
-        );
+        const result = await api.get("/api/user/getallusers");
 
 
-        console.log(result.data); // log data
-        setUsers(result.data);    // store in state
+        setUsers(result.data);
       } catch (error) {
         console.error("Error fetching users:", error);
       }
