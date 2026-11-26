@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import axios from "axios";
+import api from "../../../api/client";
 
 const DatabaseDashboard = () => {
   const [health, setHealth] = useState(null);
@@ -8,7 +8,7 @@ const DatabaseDashboard = () => {
   useEffect(() => {
     const fetchHealth = async () => {
       try {
-        const res = await axios.get("/api/system/db-health"); // relative path
+        const res = await api.get("/api/system/db-health");
         setHealth(res.data);
       } catch (err) {
         console.error(err);
