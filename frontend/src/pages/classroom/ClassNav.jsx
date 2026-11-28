@@ -1,3 +1,4 @@
+// src/pages/classroom/ClassNav.jsx
 import { useParams, NavLink } from "react-router-dom";
 
 const ClassNav = () => {
@@ -12,26 +13,21 @@ const ClassNav = () => {
   ];
 
   return (
-    <nav className="border-b border-gray-200 bg-white shadow-sm rounded-t-3xl">
-      <ul className="flex gap-8 px-10 h-12 items-center text-gray-700 font-medium">
+    <nav aria-label="Class sections" className="overflow-x-auto px-4 pb-4 pt-4 sm:px-6">
+      <ul className="flex min-w-max gap-2">
         {navItems.map((item) => (
           <li key={item.name}>
             <NavLink
               to={item.path}
               className={({ isActive }) =>
-                `relative transition-colors duration-200 hover:text-blue-600 ${isActive ? "text-blue-600 font-semibold" : ""
+                `block rounded-full px-4 py-1.5 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#01a799] focus-visible:ring-offset-2 ${
+                  isActive
+                    ? "bg-[#1B3C53] text-white"
+                    : "bg-gray-100 text-gray-600 hover:bg-gray-200 hover:text-[#1B3C53]"
                 }`
               }
             >
               {item.name}
-              {/* Active underline */}
-              <span
-                className={({ isActive }) =>
-                  isActive
-                    ? "absolute left-0 -bottom-[6px] h-[2px] w-full bg-blue-600 rounded-full"
-                    : ""
-                }
-              ></span>
             </NavLink>
           </li>
         ))}
