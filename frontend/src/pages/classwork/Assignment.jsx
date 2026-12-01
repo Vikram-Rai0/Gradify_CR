@@ -1,5 +1,5 @@
 import { useRef, useState, useEffect } from "react";
-import axios from "axios";
+import api from "../../api/client";
 import {
   FaBold,
   FaItalic,
@@ -12,32 +12,25 @@ import {
 } from "react-icons/fa";
 import { MdFormatListBulleted } from "react-icons/md";
 import ClassWorkNav from "../../components/classwork/CalssWorkNav";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 
-const Assignment = () => {
+const Assignment = ({ workType = "assignment", titleLabel = "Assignment" }) => {
   const editorRef = useRef(null);
+  const { classId: routeClassId } = useParams();
 
   const [attachments, setAttachments] = useState([]);
   const [title, setTitle] = useState("");
-  const [classId, setClassId] = useState("");
+  const [classId, setClassId] = useState(routeClassId || "");
   const [dueDate, setDueDate] = useState("");
-  const [points, setPoints] = useState(null);
+  const [points, setPoints] = useState(100);
   const [allowLate, setAllowLate] = useState(false);
   const [classList, setClassList] = useState([]);
   const [files, setFiles] = useState([]);
-  const [userId, setUserId] = useState(null);
+  const [error, setError] = useState("");
 
-  // Fetch user and class list
   useEffect(() => {
-    axios
-      .get("http://localhost:5000/api/user/me", { withCredentials: true })
-      .then((res) => setUserId(res.data.user_id))
-      .catch((err) => console.error("Failed to fetch user:", err));
-
-    axios
-      .get("http://localhost:5000/api/classroom/getClassroom", {
-        withCredentials: true,
-      })
+    api
+      .get("/api/classroom/getclassroom")
       .then((res) => setClassList(res.data))
       .catch((err) => console.error("Failed to fetch class list", err));
   }, []);
@@ -75,61 +68,66 @@ const Assignment = () => {
   const navigate = useNavigate();
 
   const handleSubmit = async () => {
+    setError("");
     if (!title.trim() || !classId) {
-      alert("Please enter title and select a class.");
+      setError("Please enter a title and select a class.");
+      return;
+    }
+    if (!dueDate) {
+      setError("Please choose a due date.");
       return;
     }
 
+    const linkHtml = attachments
+      .filter((item) => item.type !== "file" && item.url)
+      .map((item) => {
+        const safeUrl = String(item.url).replace(/"/g, "%22");
+        return `<p><a href="${safeUrl}" target="_blank" rel="noreferrer">${item.type}: ${safeUrl}</a></p>`;
+      })
+      .join("");
+
     const formData = new FormData();
     formData.append("title", title);
-    formData.append("description", editorRef.current?.innerHTML);
+    formData.append("description", `${editorRef.current?.innerHTML || ""}${linkHtml}`);
     formData.append("due_date", dueDate);
     formData.append("points", Number(points));
 
     formData.append("allow_late", allowLate);
+    formData.append("work_type", workType);
 
     files.forEach((file) => {
       formData.append("attachments", file);
     });
     try {
-      await axios.post(
-        `http://localhost:5000/api/classwork/${classId}/postAssignment`,
-        formData,
-        {
-          withCredentials: true,
-          headers: { "Content-Type": "multipart/form-data" },
-        }
-      );
+      await api.post(`/api/classwork/${classId}/postAssignment`, formData);
 
-      alert("Assignment created successfully!");
       setTitle("");
-      setClassId("")
       setDueDate("");
       setPoints(100);
       setAllowLate(false);
       setAttachments([]);
       setFiles([]);
-      editorRef.current.innerHTML = "";
+      if (editorRef.current) editorRef.current.innerHTML = "";
 
-      navigate(`/classroom/${classId}/stream`);
-
+      navigate(`/classroom/${classId}/classwork`);
     } catch (error) {
       console.error(error);
-      alert("Failed to create assignment.");
+      setError(error.response?.data?.message || "Failed to create assignment.");
     }
   };
 
   return (
     <div className="bg-gray-50 min-h-screen">
-      <ClassWorkNav title="Assignment" />
+      <ClassWorkNav title={titleLabel} />
 
       <div className="flex flex-col lg:flex-row gap-6 px-6 py-8">
         {/* Assignment form */}
         <div className="bg-white rounded-lg shadow-md p-6 flex-1">
           {/* Title input */}
+          {error && <p className="text-red-600 text-sm mb-3">{error}</p>}
           <input
             type="text"
-            placeholder="Assignment Title*"
+            placeholder={`${titleLabel} Title*`}
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             className="w-full border-b border-gray-300 focus:border-blue-500 outline-none text-lg font-medium py-2 mb-4"
@@ -268,7 +266,7 @@ const Assignment = () => {
               onClick={handleSubmit}
               className="bg-blue-600 text-white px-6 py-2 rounded-lg hover:bg-blue-700 transition"
             >
-              Post Assignment
+              Post {titleLabel}
             </button>
           </div>
         </div>
