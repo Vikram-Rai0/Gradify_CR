@@ -1,11 +1,5 @@
-import React from 'react'
+import Assignment from "./Assignment";
 
-const Question = () => {
-  return (
-    <div>
-      
-    </div>
-  )
-}
+const Question = () => <Assignment workType="question" titleLabel="Question" />;
 
-export default Question
+export default Question;
