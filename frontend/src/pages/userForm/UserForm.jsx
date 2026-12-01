@@ -1,12 +1,55 @@
-import React, { useState, useEffect } from "react";
-import { useNavigate, useLocation } from "react-router-dom";
+// src/pages/auth/UserForm.jsx
+import { useState, useEffect } from "react";
+import { Link, useNavigate, useLocation } from "react-router-dom";
 import { CiUser, CiVoicemail, CiUnlock } from "react-icons/ci";
 import { AiOutlineEye, AiOutlineEyeInvisible } from "react-icons/ai";
-import axios from "axios";
+import api from "../../api/client";
+import { useAuth } from "../../context/AuthContext";
+
+// Shared styles: defined once, reused by every input
+const focusRing =
+  "focus:outline-none focus-visible:ring-2 focus-visible:ring-[#01a799] focus-visible:ring-offset-2";
+const inputClass =
+  "w-full rounded-lg border border-gray-300 bg-white py-2.5 pl-10 pr-3 text-sm text-gray-900 placeholder:text-gray-400 focus:border-[#01a799] focus:outline-none focus:ring-2 focus:ring-[#01a799]/30";
+
+// Small reusable component: label + icon + input (+ optional show/hide button)
+// Concept: one component replaces 4 copy-pasted blocks, so a style change is made once.
+const Field = ({ label, icon: Icon, name, type = "text", value, onChange, placeholder, autoComplete, toggle }) => (
+  <div>
+    <label htmlFor={name} className="mb-1.5 block text-sm font-medium text-gray-700">
+      {label}
+    </label>
+    <div className="relative">
+      <Icon className="absolute left-3 top-1/2 -translate-y-1/2 text-lg text-[#456882]" />
+      <input
+        id={name}
+        name={name}
+        type={type}
+        value={value}
+        onChange={onChange}
+        placeholder={placeholder}
+        autoComplete={autoComplete}
+        className={`${inputClass} ${toggle ? "pr-10" : ""}`}
+        required
+      />
+      {toggle && (
+        <button
+          type="button"
+          onClick={toggle.onClick}
+          aria-label={toggle.visible ? "Hide password" : "Show password"}
+          className={`absolute right-3 top-1/2 -translate-y-1/2 rounded text-gray-500 hover:text-[#1B3C53] ${focusRing}`}
+        >
+          {toggle.visible ? <AiOutlineEyeInvisible /> : <AiOutlineEye />}
+        </button>
+      )}
+    </div>
+  </div>
+);
 
 const UserForm = () => {
   const navigate = useNavigate();
   const location = useLocation();
+  const { setUser } = useAuth();
   const [isSignUp, setIsSignUp] = useState(location.pathname === "/signup");
   const [formdata, setFormData] = useState({
     name: "",
@@ -16,11 +59,13 @@ const UserForm = () => {
     confirm: "",
   });
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
 
   useEffect(() => {
     setIsSignUp(location.pathname === "/signup");
+    setError("");
   }, [location.pathname]);
 
   const handleChange = (e) => {
@@ -32,208 +77,179 @@ const UserForm = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setError("");
     setLoading(true);
 
     try {
       if (isSignUp) {
         if (formdata.password !== formdata.confirm) {
-          alert("Passwords do not match!");
-          setLoading(false);
+          setError("Passwords do not match.");
+          return; // "finally" below still runs and stops the loading state
+        }
+        if (formdata.password.length < 8) {
+          setError("Password must be at least 8 characters.");
           return;
         }
-        if (formdata.password.length < 6) {
-          alert("Password must be at least 6 characters.");
-          setLoading(false);
-          return;
-        }
 
-        await axios.post(
-          "http://localhost:5000/api/user/signup",
-          {
-            name: formdata.name,
-            email: formdata.email,
-            password: formdata.password,
-            role: formdata.role,
-          },
-          { withCredentials: true }
-        );
-
-        alert("Signup successful!");
-        navigate("/login");
-      } else {
-        const res = await axios.post(
-          "http://localhost:5000/api/user/login",
-          {
-            email: formdata.email,
-            password: formdata.password,
-          },
-          { withCredentials: true }
-        );
-
-        alert("Login successful!");
-        localStorage.setItem("token", res.data.token);
+        const res = await api.post("/api/authverify/signup", {
+          name: formdata.name,
+          email: formdata.email,
+          password: formdata.password,
+          role: formdata.role,
+        });
+        setUser(res.data.user);
         navigate("/home");
+      } else {
+        const res = await api.post("/api/authverify/login", {
+          email: formdata.email,
+          password: formdata.password,
+        });
+        setUser(res.data.user);
+        const dest = location.state?.from || (res.data.user?.role === "Admin" ? "/dlayout" : "/home");
+        navigate(dest);
       }
     } catch (err) {
-      alert(err.response?.data?.message || "Something went wrong!");
+      setError(err.response?.data?.message || err.response?.data?.error || "Something went wrong.");
     } finally {
       setLoading(false);
     }
   };
 
-  const handleFormToggle = () => {
-    navigate(isSignUp ? "/login" : "/signup");
-  };
-
   return (
-    <div className="flex justify-center items-center min-h-screen bg-gradient-to-br from-blue-100 via-white to-blue-50 px-4">
-      <div className="flex w-full max-w-4xl bg-white shadow-2xl rounded-2xl overflow-hidden backdrop-blur-lg">
-        {/* Left Image */}
-        <div className="hidden md:block md:w-1/2 relative">
-          <img
-            src="../signupBackground.png"
-            alt="form-bg"
-            className="h-full w-full object-cover"
-          />
-          <div className="absolute inset-0 bg-blue-900 bg-opacity-40 flex flex-col items-center justify-center text-white p-6">
-            <h2 className="text-3xl font-bold tracking-wide">
-              Welcome {isSignUp ? "to Our Platform" : "Back"}
+    <div className="flex min-h-screen items-center justify-center bg-[#f4f8fa] px-4 py-10">
+      <div className="flex w-full max-w-4xl overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-xl">
+        {/* ---------- Left: image panel (desktop only) ---------- */}
+        <div className="relative hidden md:block md:w-1/2">
+          <img src="/login.jpg" alt="" className="h-full w-full object-cover" />
+          <div className="absolute inset-0 flex flex-col justify-end bg-gradient-to-t from-[#1B3C53]/95 via-[#1B3C53]/60 to-[#1B3C53]/20 p-8 text-white">
+            <h2 className="text-3xl font-bold tracking-tight">
+              {isSignUp ? "Welcome to Gradify" : "Welcome back"}
             </h2>
-            <p className="mt-3 text-sm text-blue-100 text-center max-w-xs">
+            <p className="mt-2 max-w-xs text-sm leading-relaxed text-white/80">
               {isSignUp
-                ? "Join our growing community of learners and educators."
-                : "Sign in to continue your learning journey."}
+                ? "Join a community of learners and educators."
+                : "Sign in to pick up where you left off."}
             </p>
           </div>
         </div>
 
-        {/* Right Form */}
-        <div className="w-full md:w-1/2 flex justify-center items-center p-8">
-          <form
-            onSubmit={handleSubmit}
-            className="w-full flex flex-col gap-5 animate-fadeIn"
-          >
-            <h1 className="text-3xl font-bold text-gray-800 text-center">
-              {isSignUp ? "Create an Account" : "Login to Your Account"}
-            </h1>
-            <p className="text-sm text-gray-500 text-center mb-2">
-              {isSignUp
-                ? "Please fill in the details to get started."
-                : "Enter your credentials to access your account."}
-            </p>
+        {/* ---------- Right: form ---------- */}
+        <div className="flex w-full items-center p-6 sm:p-10 md:w-1/2">
+          <form onSubmit={handleSubmit} className="flex w-full flex-col gap-4">
+            <div className="mb-2">
+              <h1 className="text-2xl font-bold tracking-tight text-[#1B3C53]">
+                {isSignUp ? "Create your account" : "Log in to your account"}
+              </h1>
+              <p className="mt-1 text-sm text-gray-500">
+                {isSignUp ? "It only takes a minute." : "Enter your email and password."}
+              </p>
+            </div>
+
+            {/* role="alert" makes screen readers announce the error right away */}
+            {error && (
+              <p
+                role="alert"
+                className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+              >
+                {error}
+              </p>
+            )}
 
             {isSignUp && (
               <>
-                <div className="relative">
-                  <CiUser className="absolute left-3 top-1/2 -translate-y-1/2 text-blue-600 text-lg" />
-                  <input
-                    type="text"
-                    name="name"
-                    value={formdata.name}
-                    onChange={handleChange}
-                    placeholder="Full Name"
-                    className="w-full pl-10 py-2 border border-gray-300 rounded-lg focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none transition-all"
-                    required
-                  />
-                </div>
-
-                <div className="relative">
-                  <label className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 text-sm">
-                    Role:
+                <Field
+                  label="Full name"
+                  icon={CiUser}
+                  name="name"
+                  value={formdata.name}
+                  onChange={handleChange}
+                  placeholder="Your full name"
+                  autoComplete="name"
+                />
+                <div>
+                  <label htmlFor="role" className="mb-1.5 block text-sm font-medium text-gray-700">
+                    I am a
                   </label>
                   <select
+                    id="role"
                     name="role"
                     value={formdata.role}
                     onChange={handleChange}
-                    className="w-full pl-16 py-2 border border-gray-300 rounded-lg focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none transition-all"
+                    className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-900 focus:border-[#01a799] focus:outline-none focus:ring-2 focus:ring-[#01a799]/30"
                     required
                   >
                     <option value="Student">Student</option>
-                    <option value="Teacher">Teacher</option>
                     <option value="Instructor">Instructor</option>
-                    <option value="Admin">Admin</option>
+                    <option value="Supervisor">Supervisor</option>
                   </select>
                 </div>
               </>
             )}
 
-            <div className="relative">
-              <CiVoicemail className="absolute left-3 top-1/2 -translate-y-1/2 text-blue-600 text-lg" />
-              <input
-                type="email"
-                name="email"
-                value={formdata.email}
-                onChange={handleChange}
-                placeholder="Email Address"
-                className="w-full pl-10 py-2 border border-gray-300 rounded-lg focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none transition-all"
-                required
-              />
-            </div>
+            <Field
+              label="Email"
+              icon={CiVoicemail}
+              name="email"
+              type="email"
+              value={formdata.email}
+              onChange={handleChange}
+              placeholder="you@example.com"
+              autoComplete="email"
+            />
 
-            <div className="relative">
-              <CiUnlock className="absolute left-3 top-1/2 -translate-y-1/2 text-blue-600 text-lg" />
-              <input
-                type={showPassword ? "text" : "password"}
-                name="password"
-                value={formdata.password}
-                onChange={handleChange}
-                placeholder="Password"
-                className="w-full pl-10 pr-10 py-2 border border-gray-300 rounded-lg focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none transition-all"
-                required
-              />
-              <span
-                onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer text-gray-500 hover:text-blue-600 transition"
-              >
-                {showPassword ? <AiOutlineEyeInvisible /> : <AiOutlineEye />}
-              </span>
-            </div>
+            <Field
+              label="Password"
+              icon={CiUnlock}
+              name="password"
+              type={showPassword ? "text" : "password"}
+              value={formdata.password}
+              onChange={handleChange}
+              placeholder={isSignUp ? "At least 8 characters" : "Your password"}
+              autoComplete={isSignUp ? "new-password" : "current-password"}
+              toggle={{ visible: showPassword, onClick: () => setShowPassword(!showPassword) }}
+            />
 
             {isSignUp && (
-              <div className="relative">
-                <CiUnlock className="absolute left-3 top-1/2 -translate-y-1/2 text-blue-600 text-lg" />
-                <input
-                  type={showConfirm ? "text" : "password"}
-                  name="confirm"
-                  value={formdata.confirm}
-                  onChange={handleChange}
-                  placeholder="Confirm Password"
-                  className="w-full pl-10 pr-10 py-2 border border-gray-300 rounded-lg focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none transition-all"
-                  required
-                />
-                <span
-                  onClick={() => setShowConfirm(!showConfirm)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer text-gray-500 hover:text-blue-600 transition"
-                >
-                  {showConfirm ? <AiOutlineEyeInvisible /> : <AiOutlineEye />}
-                </span>
-              </div>
+              <Field
+                label="Confirm password"
+                icon={CiUnlock}
+                name="confirm"
+                type={showConfirm ? "text" : "password"}
+                value={formdata.confirm}
+                onChange={handleChange}
+                placeholder="Type your password again"
+                autoComplete="new-password"
+                toggle={{ visible: showConfirm, onClick: () => setShowConfirm(!showConfirm) }}
+              />
+            )}
+
+            {!isSignUp && (
+              <Link
+                to="/forgot-password"
+                className="self-end text-sm font-medium text-[#456882] hover:text-[#1B3C53] hover:underline"
+              >
+                Forgot password?
+              </Link>
             )}
 
             <button
               type="submit"
               disabled={loading}
-              className={`w-full py-2 rounded-lg font-semibold text-white shadow-md transition-all duration-300 ${loading
-                ? "bg-gray-400 cursor-not-allowed"
-                : "bg-blue-600 hover:bg-blue-700"
-                }`}
+              className={`mt-1 w-full rounded-lg py-2.5 text-sm font-semibold text-white transition ${focusRing} ${
+                loading ? "cursor-not-allowed bg-gray-400" : "bg-[#1B3C53] hover:bg-[#456882]"
+              }`}
             >
-              {loading
-                ? "Processing..."
-                : isSignUp
-                  ? "Sign Up"
-                  : "Login"}
+              {loading ? "Please wait..." : isSignUp ? "Create account" : "Log in"}
             </button>
 
-            <p className="text-center text-sm text-gray-600 mt-3">
-              {isSignUp ? "Already have an account?" : "Don't have an account?"}
-              <button
-                type="button"
-                onClick={handleFormToggle}
-                className="ml-1 text-blue-600 hover:underline"
+            <p className="text-center text-sm text-gray-600">
+              {isSignUp ? "Already have an account?" : "New to Gradify?"}
+              <Link
+                to={isSignUp ? "/login" : "/signup"}
+                className="ml-1 font-medium text-[#1B3C53] hover:underline"
               >
-                {isSignUp ? "Login" : "Sign Up"}
-              </button>
+                {isSignUp ? "Log in" : "Sign up"}
+              </Link>
             </p>
           </form>
         </div>
