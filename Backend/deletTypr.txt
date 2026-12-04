@@ -1,0 +1,24 @@
+| Table                    | FK Column(s)                                   | Action on Delete | Reason                                          |
+| ------------------------ | ---------------------------------------------- | ---------------- | ----------------------------------------------- |
+| **announcement**         | `posted_by` → `user.user_id`                   | **SET NULL**     | Keep announcements visible even if user deleted |
+| **assignment**           | `posted_by` → `user.user_id`                   | **SET NULL**     | Keep assignment record but mark "Deleted User"  |
+| **assignment_feedback**  | `student_id`, `instructor_id` → `user.user_id` | **CASCADE**      | Delete feedback when either side is deleted     |
+| **assignmentsubmission** | `student_id` → `user.user_id`                  | **CASCADE**      | Delete submissions if student deleted           |
+| **calendarevent**        | `created_by` → `user.user_id`                  | **SET NULL**     | Keep event but mark as “Deleted User”           |
+| **class_enrollment**     | `user_id` → `user.user_id`                     | **CASCADE**      | Remove enrollment when user deleted             |
+| **classroom**            | `instructor_id` → `user.user_id`               | **SET NULL**     | Keep classroom; admin can reassign instructor   |
+| **classroom_members**    | `user_id` → `user.user_id`                     | **CASCADE**      | Remove membership when user deleted             |
+| **comment**              | `user_id` → `user.user_id`                     | **SET NULL**     | Keep comment threads, mark author as deleted    |
+| **enrollment**           | `user_id` → `user.user_id`                     | **CASCADE**      | Remove student enrollment                       |
+| **material**             | `uploaded_by` → `user.user_id`                 | **SET NULL**     | Keep uploaded material, mark as “Deleted User”  |
+| **milestone**            | `created_by` → `user.user_id`                  | **SET NULL**     | Keep milestone data                             |
+| **milestonesubmission**  | `submitted_by` → `user.user_id`                | **CASCADE**      | Delete submission if user deleted               |
+| **notification**         | `user_id` → `user.user_id`                     | **CASCADE**      | Notifications are personal                      |
+| **team**                 | `created_by` → `user.user_id`                  | **SET NULL**     | Keep team, reassign if needed                   |
+| **teammember**           | `user_id` → `user.user_id`                     | **CASCADE**      | Remove from team when user deleted              |
+
+Recommendation:
+
+class_id → CASCADE (projects without a classroom don’t make sense)
+
+team_id → SET NULL (projects can exist temporarily without a team; admin can reassign)
